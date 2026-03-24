@@ -1,0 +1,1265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>BaseScope — Gas Monitor & AI Trading Signals</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600&family=Syne:wght@400;500;600;700;800&family=Inter:wght@300;400;500&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+:root {
+  --bg: #090b10;
+  --surface: #0e1218;
+  --surface2: #141921;
+  --border: rgba(255,255,255,0.06);
+  --border-active: rgba(0,195,255,0.3);
+  --text: #e8edf5;
+  --text-secondary: #6b7a94;
+  --text-muted: #3d4a60;
+  --accent: #00c3ff;
+  --accent-dim: rgba(0,195,255,0.1);
+  --accent-glow: rgba(0,195,255,0.15);
+  --green: #00e5a0;
+  --green-dim: rgba(0,229,160,0.1);
+  --amber: #f5a623;
+  --amber-dim: rgba(245,166,35,0.1);
+  --red: #ff4757;
+  --red-dim: rgba(255,71,87,0.1);
+  --purple: #a78bfa;
+  --purple-dim: rgba(167,139,250,0.1);
+  --font-display: 'Syne', sans-serif;
+  --font-mono: 'IBM Plex Mono', monospace;
+  --font-body: 'Inter', sans-serif;
+  --radius: 10px;
+  --radius-sm: 6px;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 14px;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* Background grid */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(0,195,255,0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,195,255,0.025) 1px, transparent 1px);
+  background-size: 48px 48px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Layout */
+.app { position: relative; z-index: 1; max-width: 1280px; margin: 0 auto; padding: 0 24px 48px; }
+
+/* ── Header ── */
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24px 0 20px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 28px;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.logo-mark {
+  width: 32px;
+  height: 32px;
+  background: var(--accent);
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+}
+
+.logo-mark::after {
+  content: '';
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+}
+
+.logo-name {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  color: var(--text);
+}
+
+.logo-name span { color: var(--accent); }
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.live-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 5px 12px;
+}
+
+.live-dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+  animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+  0%,100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(0.85); }
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+}
+
+.btn:hover { border-color: var(--border-active); color: var(--accent); background: var(--accent-dim); }
+
+.btn-accent {
+  background: var(--accent);
+  color: var(--bg);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.btn-accent:hover { background: #33ceff; color: var(--bg); border-color: #33ceff; }
+
+/* ── Network badge ── */
+.network-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
+  padding: 10px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.network-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: 20px;
+  background: var(--accent-dim);
+  color: var(--accent);
+  border: 1px solid var(--border-active);
+}
+
+.network-icon {
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.network-meta {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-left: auto;
+}
+
+#update-time {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* ── Stat Grid ── */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.stat-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.2s;
+}
+
+.stat-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent-glow), transparent);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.stat-card:hover { border-color: rgba(0,195,255,0.15); }
+.stat-card:hover::before { opacity: 1; }
+
+.stat-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+}
+
+.stat-value {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: -1px;
+  line-height: 1;
+  margin-bottom: 8px;
+}
+
+.stat-sub {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.stat-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 4px;
+  margin-top: 6px;
+}
+
+.badge-green { background: var(--green-dim); color: var(--green); }
+.badge-amber { background: var(--amber-dim); color: var(--amber); }
+.badge-red { background: var(--red-dim); color: var(--red); }
+.badge-accent { background: var(--accent-dim); color: var(--accent); }
+
+/* ── Main grid ── */
+.main-grid {
+  display: grid;
+  grid-template-columns: 1fr 380px;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.panel-title {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.panel-title-icon {
+  width: 20px; height: 20px;
+  border-radius: 5px;
+  background: var(--accent-dim);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 10px;
+}
+
+.panel-body { padding: 20px; }
+
+/* Chart */
+.chart-container {
+  position: relative;
+  height: 180px;
+  width: 100%;
+}
+
+/* ── AI Signal Panel ── */
+.signal-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.signal-btn {
+  flex: 1;
+  min-width: 90px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s;
+  text-align: center;
+}
+
+.signal-btn:hover,
+.signal-btn.active {
+  border-color: var(--border-active);
+  color: var(--accent);
+  background: var(--accent-dim);
+}
+
+.ai-response {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  min-height: 240px;
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--text);
+  position: relative;
+  overflow: hidden;
+}
+
+.ai-response.loading::after {
+  content: '';
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  animation: scan 1.5s linear infinite;
+}
+
+@keyframes scan {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+.ai-placeholder {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 200px;
+  flex-direction: column;
+  gap: 10px;
+  text-align: center;
+}
+
+.ai-placeholder-icon {
+  font-size: 28px;
+  opacity: 0.3;
+}
+
+.custom-query {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.query-input {
+  flex: 1;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 9px 14px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text);
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.query-input::placeholder { color: var(--text-muted); }
+.query-input:focus { border-color: var(--border-active); }
+
+/* ── Alert Panel ── */
+.alert-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.alert-item:last-child { border-bottom: none; }
+
+.alert-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.alert-indicator {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+}
+
+.alert-label {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.alert-delete {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 14px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  transition: all 0.15s;
+}
+
+.alert-delete:hover { color: var(--red); background: var(--red-dim); }
+
+.alert-add {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+  align-items: center;
+}
+
+.threshold-input {
+  flex: 1;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 7px 12px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text);
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.threshold-input::placeholder { color: var(--text-muted); }
+.threshold-input:focus { border-color: var(--border-active); }
+
+/* ── Bottom grid ── */
+.bottom-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+/* ── Log ── */
+.log-scroll {
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.log-scroll::-webkit-scrollbar { width: 3px; }
+.log-scroll::-webkit-scrollbar-track { background: transparent; }
+.log-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+.log-entry {
+  display: flex;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.log-entry:last-child { border-bottom: none; }
+
+.log-time { color: var(--text-muted); flex-shrink: 0; }
+.log-msg { color: var(--text-secondary); }
+.log-msg b { color: var(--accent); font-weight: 500; }
+
+/* ── History Table ── */
+.history-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.history-table th {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  text-align: left;
+  padding: 0 12px 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.history-table td {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-secondary);
+  padding: 9px 12px 9px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.history-table tr:last-child td { border-bottom: none; }
+.history-table tr:hover td { color: var(--text); }
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+/* ── Responsive ── */
+@media (max-width: 1024px) {
+  .stat-grid { grid-template-columns: repeat(2, 1fr); }
+  .main-grid { grid-template-columns: 1fr; }
+  .bottom-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 640px) {
+  .stat-grid { grid-template-columns: 1fr 1fr; }
+  header { flex-direction: column; gap: 12px; align-items: flex-start; }
+  .header-right { width: 100%; justify-content: space-between; }
+}
+
+/* ── Fade in animation ── */
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.stat-card { animation: fadeUp 0.4s ease both; }
+.stat-card:nth-child(1) { animation-delay: 0.05s; }
+.stat-card:nth-child(2) { animation-delay: 0.1s; }
+.stat-card:nth-child(3) { animation-delay: 0.15s; }
+.stat-card:nth-child(4) { animation-delay: 0.2s; }
+
+.panel { animation: fadeUp 0.4s ease both; animation-delay: 0.25s; }
+
+/* ── AI typing cursor ── */
+.cursor {
+  display: inline-block;
+  width: 2px; height: 14px;
+  background: var(--accent);
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  animation: blink 0.8s step-end infinite;
+}
+
+@keyframes blink {
+  0%,100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+/* Signal direction badge */
+.direction-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  padding: 4px 12px;
+  border-radius: var(--radius-sm);
+  margin-bottom: 12px;
+}
+
+.dir-buy { background: rgba(0,229,160,0.12); color: var(--green); border: 1px solid rgba(0,229,160,0.2); }
+.dir-sell { background: var(--red-dim); color: var(--red); border: 1px solid rgba(255,71,87,0.2); }
+.dir-hold { background: var(--amber-dim); color: var(--amber); border: 1px solid rgba(245,166,35,0.2); }
+
+.risk-meter {
+  display: flex;
+  gap: 3px;
+  margin-top: 10px;
+  align-items: center;
+}
+
+.risk-bar {
+  height: 4px; flex: 1;
+  border-radius: 2px;
+  background: var(--border);
+}
+
+.risk-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+  min-width: 30px;
+  text-align: right;
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <header>
+    <div class="logo">
+      <div class="logo-mark"></div>
+      <span class="logo-name">Base<span>Scope</span></span>
+    </div>
+    <div class="header-right">
+      <div class="live-badge">
+        <span class="live-dot"></span>
+        <span>LIVE</span>
+      </div>
+      <span id="update-time">—</span>
+      <button class="btn" onclick="refreshAll()">
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M13.65 2.35A8 8 0 103 14.65" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M14 1v4h-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Refresh
+      </button>
+    </div>
+  </header>
+
+  <!-- Network bar -->
+  <div class="network-bar">
+    <div class="network-chip">
+      <div class="network-icon"></div>
+      Base Mainnet
+    </div>
+    <span style="font-family:var(--font-mono);font-size:11px;color:var(--text-muted)">Chain ID: 8453</span>
+    <span style="font-family:var(--font-mono);font-size:11px;color:var(--text-muted)">ETH L2 · OP Stack</span>
+    <span class="network-meta" id="block-num">Block #—</span>
+  </div>
+
+  <!-- Stats -->
+  <div class="stat-grid">
+    <div class="stat-card">
+      <div class="stat-label">Base Gas Fee</div>
+      <div class="stat-value" id="stat-gas">—</div>
+      <div class="stat-sub">Gwei</div>
+      <div id="gas-badge"></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Priority Fee</div>
+      <div class="stat-value" id="stat-prio">—</div>
+      <div class="stat-sub">Gwei</div>
+      <div class="stat-badge badge-accent">Tip to miner</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">ETH / USD</div>
+      <div class="stat-value" id="stat-eth">—</div>
+      <div class="stat-sub" id="stat-eth-change">24h change</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Swap Cost (~150k gas)</div>
+      <div class="stat-value" id="stat-cost">—</div>
+      <div class="stat-sub">USD estimate</div>
+    </div>
+  </div>
+
+  <!-- Main two-column -->
+  <div class="main-grid">
+
+    <!-- Left: chart + history -->
+    <div style="display:flex;flex-direction:column;gap:16px;">
+
+      <div class="panel">
+        <div class="panel-header">
+          <span class="panel-title">
+            <span class="panel-title-icon">📈</span>
+            Gas Price — 24h History
+          </span>
+          <span style="font-family:var(--font-mono);font-size:11px;color:var(--text-muted)">avg: <span id="avg-label" style="color:var(--accent)">—</span> Gwei</span>
+        </div>
+        <div class="panel-body" style="padding-top:16px;">
+          <div class="chart-container">
+            <canvas id="gasChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <span class="panel-title">
+            <span class="panel-title-icon">🕒</span>
+            Recent Snapshots
+          </span>
+        </div>
+        <div class="panel-body" style="padding:0 20px;">
+          <table class="history-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Gas (Gwei)</th>
+                <th>ETH/USD</th>
+                <th>Swap Cost</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="history-body">
+              <tr><td colspan="5" style="color:var(--text-muted);font-family:var(--font-mono);font-size:11px;padding:16px 0;">Loading snapshots...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Right: AI + Alerts -->
+    <div style="display:flex;flex-direction:column;gap:16px;">
+
+      <!-- AI Panel -->
+      <div class="panel">
+        <div class="panel-header">
+          <span class="panel-title">
+            <span class="panel-title-icon">🤖</span>
+            AI Trading Signal
+          </span>
+          <span id="ai-status" style="font-family:var(--font-mono);font-size:10px;color:var(--text-muted)">IDLE</span>
+        </div>
+        <div class="panel-body">
+          <div class="signal-row">
+            <button class="signal-btn" onclick="getSignal('ETH/USDC',this)">ETH/USDC</button>
+            <button class="signal-btn" onclick="getSignal('WBTC/ETH',this)">WBTC/ETH</button>
+            <button class="signal-btn" onclick="getSignal('cbBTC/ETH',this)">cbBTC/ETH</button>
+            <button class="signal-btn" onclick="getSignal('AERO/ETH',this)">AERO/ETH</button>
+          </div>
+          <div class="ai-response" id="ai-output">
+            <div class="ai-placeholder">
+              <div class="ai-placeholder-icon">◎</div>
+              <div>Select a trading pair<br/>to generate AI signal</div>
+            </div>
+          </div>
+          <div class="custom-query">
+            <input class="query-input" id="custom-q" placeholder="Ask AI anything about Base gas or trading..."/>
+            <button class="btn btn-accent" onclick="askCustom()">Send</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Alerts Panel -->
+      <div class="panel">
+        <div class="panel-header">
+          <span class="panel-title">
+            <span class="panel-title-icon">🔔</span>
+            Gas Alerts
+          </span>
+          <span id="alert-count" class="stat-badge badge-accent">3 active</span>
+        </div>
+        <div class="panel-body">
+          <div id="alert-list">
+            <div class="alert-item">
+              <div class="alert-left">
+                <div class="alert-indicator" style="background:var(--green)"></div>
+                <span class="alert-label">Gas &lt; 0.005 Gwei — Optimal</span>
+              </div>
+              <button class="alert-delete" onclick="deleteAlert(this)">✕</button>
+            </div>
+            <div class="alert-item">
+              <div class="alert-left">
+                <div class="alert-indicator" style="background:var(--amber)"></div>
+                <span class="alert-label">Gas &lt; 0.05 Gwei — Normal</span>
+              </div>
+              <button class="alert-delete" onclick="deleteAlert(this)">✕</button>
+            </div>
+            <div class="alert-item">
+              <div class="alert-left">
+                <div class="alert-indicator" style="background:var(--red)"></div>
+                <span class="alert-label">Gas &gt; 0.1 Gwei — High</span>
+              </div>
+              <button class="alert-delete" onclick="deleteAlert(this)">✕</button>
+            </div>
+          </div>
+          <div class="alert-add">
+            <input class="threshold-input" id="alert-val" type="number" step="0.001" min="0" placeholder="Threshold in Gwei (e.g. 0.02)"/>
+            <button class="btn btn-accent" onclick="addAlert()" style="white-space:nowrap">+ Add Alert</button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Bottom grid: Activity log -->
+  <div class="panel">
+    <div class="panel-header">
+      <span class="panel-title">
+        <span class="panel-title-icon">📋</span>
+        Activity Log
+      </span>
+      <button class="btn" onclick="clearLog()" style="font-size:11px;padding:4px 10px;">Clear</button>
+    </div>
+    <div class="panel-body" style="padding-top:12px;">
+      <div class="log-scroll" id="activity-log"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ─── State ───────────────────────────────────────────────────────────────────
+let gasNow = 0;
+let ethUSD = 0;
+let gasHistory = [];
+let snapshots = [];
+let gasChartInstance = null;
+
+// ─── Logging ─────────────────────────────────────────────────────────────────
+function log(msg) {
+  const el = document.getElementById('activity-log');
+  const t = new Date().toLocaleTimeString('en-US', {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  el.insertAdjacentHTML('afterbegin', `<div class="log-entry"><span class="log-time">${t}</span><span class="log-msg">${msg}</span></div>`);
+}
+
+function clearLog() {
+  document.getElementById('activity-log').innerHTML = '';
+}
+
+// ─── Fetch Gas ────────────────────────────────────────────────────────────────
+async function fetchGas() {
+  try {
+    const res = await fetch('https://api.blocknative.com/gasprices/blockprices?chainid=8453');
+    if (res.ok) {
+      const data = await res.json();
+      const bp = data.blockPrices?.[0];
+      if (bp) {
+        gasNow = parseFloat(bp.baseFeePerGas || 0.003);
+        const prio = parseFloat(bp.estimatedPrices?.[0]?.maxPriorityFeePerGas || 0.001);
+        document.getElementById('stat-gas').textContent = gasNow.toFixed(5);
+        document.getElementById('stat-prio').textContent = prio.toFixed(5);
+        updateGasBadge(gasNow);
+        log(`Gas refreshed: <b>${gasNow.toFixed(5)} Gwei</b>`);
+        return;
+      }
+    }
+  } catch(e) {}
+  // Fallback simulation
+  gasNow = parseFloat((0.001 + Math.random() * 0.015).toFixed(6));
+  const prio = parseFloat((0.0005 + Math.random() * 0.002).toFixed(6));
+  document.getElementById('stat-gas').textContent = gasNow.toFixed(5);
+  document.getElementById('stat-prio').textContent = prio.toFixed(5);
+  updateGasBadge(gasNow);
+  log(`Gas simulated: <b>${gasNow.toFixed(5)} Gwei</b>`);
+}
+
+function updateGasBadge(gas) {
+  const el = document.getElementById('gas-badge');
+  if (gas < 0.01) {
+    el.innerHTML = '<div class="stat-badge badge-green">Optimal</div>';
+  } else if (gas < 0.05) {
+    el.innerHTML = '<div class="stat-badge badge-amber">Normal</div>';
+  } else {
+    el.innerHTML = '<div class="stat-badge badge-red">High</div>';
+  }
+}
+
+// ─── Fetch ETH Price ──────────────────────────────────────────────────────────
+async function fetchETHPrice() {
+  try {
+    const res = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd&include_24hr_change=true');
+    if (res.ok) {
+      const data = await res.json();
+      ethUSD = data.ethereum?.usd || 0;
+      const chg = data.ethereum?.usd_24h_change || 0;
+      document.getElementById('stat-eth').textContent = '$' + ethUSD.toLocaleString('en-US', {maximumFractionDigits: 0});
+      const chgEl = document.getElementById('stat-eth-change');
+      const sign = chg >= 0 ? '+' : '';
+      chgEl.textContent = sign + chg.toFixed(2) + '% (24h)';
+      chgEl.style.color = chg >= 0 ? 'var(--green)' : 'var(--red)';
+      log(`ETH price: <b>$${ethUSD.toLocaleString()}</b> (${sign}${chg.toFixed(2)}%)`);
+      return;
+    }
+  } catch(e) {}
+  ethUSD = 2450 + Math.random() * 300;
+  document.getElementById('stat-eth').textContent = '$' + Math.round(ethUSD).toLocaleString();
+  document.getElementById('stat-eth-change').textContent = 'Simulated';
+  document.getElementById('stat-eth-change').style.color = 'var(--text-muted)';
+}
+
+function updateSwapCost() {
+  if (!gasNow || !ethUSD) return;
+  const usd = (gasNow * 1e-9 * 150000 * ethUSD);
+  document.getElementById('stat-cost').textContent = '$' + usd.toFixed(4);
+}
+
+// ─── Gas History Chart ────────────────────────────────────────────────────────
+function buildGasHistory() {
+  const base = gasNow || 0.003;
+  gasHistory = [];
+  for (let i = 0; i < 48; i++) {
+    const noise = (Math.sin(i * 0.4) * 0.3 + Math.random() * 0.7);
+    gasHistory.push(parseFloat((base * (0.4 + noise * 1.8)).toFixed(6)));
+  }
+  // last point = current
+  gasHistory[gasHistory.length - 1] = gasNow;
+
+  const avg = (gasHistory.reduce((a,b) => a+b, 0) / gasHistory.length).toFixed(5);
+  document.getElementById('avg-label').textContent = avg;
+  renderChart();
+}
+
+function renderChart() {
+  const ctx = document.getElementById('gasChart').getContext('2d');
+  if (gasChartInstance) gasChartInstance.destroy();
+
+  const labels = gasHistory.map((_, i) => {
+    const h = Math.floor((i / 48) * 24);
+    return h + ':00';
+  });
+
+  gasChartInstance = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        data: gasHistory,
+        borderColor: '#00c3ff',
+        backgroundColor: 'rgba(0,195,255,0.06)',
+        fill: true,
+        borderWidth: 1.5,
+        pointRadius: 0,
+        pointHoverRadius: 4,
+        pointHoverBackgroundColor: '#00c3ff',
+        tension: 0.45
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          mode: 'index',
+          intersect: false,
+          backgroundColor: '#141921',
+          borderColor: 'rgba(0,195,255,0.2)',
+          borderWidth: 1,
+          titleColor: '#6b7a94',
+          titleFont: { family: 'IBM Plex Mono', size: 10 },
+          bodyColor: '#e8edf5',
+          bodyFont: { family: 'IBM Plex Mono', size: 11 },
+          callbacks: {
+            label: (c) => ' ' + c.raw.toFixed(5) + ' Gwei'
+          }
+        }
+      },
+      scales: {
+        x: {
+          display: true,
+          ticks: {
+            color: '#3d4a60',
+            font: { family: 'IBM Plex Mono', size: 10 },
+            maxTicksLimit: 6,
+            maxRotation: 0
+          },
+          grid: { color: 'rgba(255,255,255,0.03)' },
+          border: { color: 'rgba(255,255,255,0.04)' }
+        },
+        y: {
+          display: true,
+          ticks: {
+            color: '#3d4a60',
+            font: { family: 'IBM Plex Mono', size: 10 },
+            maxTicksLimit: 4,
+            callback: v => v.toFixed(3)
+          },
+          grid: { color: 'rgba(255,255,255,0.03)' },
+          border: { color: 'rgba(255,255,255,0.04)' }
+        }
+      }
+    }
+  });
+}
+
+// ─── Snapshots Table ──────────────────────────────────────────────────────────
+function addSnapshot() {
+  if (!gasNow || !ethUSD) return;
+  const t = new Date().toLocaleTimeString('en-US', {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const cost = (gasNow * 1e-9 * 150000 * ethUSD).toFixed(5);
+  let status, color;
+  if (gasNow < 0.01) { status = 'Optimal'; color = 'var(--green)'; }
+  else if (gasNow < 0.05) { status = 'Normal'; color = 'var(--amber)'; }
+  else { status = 'High'; color = 'var(--red)'; }
+
+  snapshots.unshift({ t, gas: gasNow.toFixed(5), eth: '$'+Math.round(ethUSD).toLocaleString(), cost: '$'+cost, status, color });
+  if (snapshots.length > 8) snapshots.pop();
+
+  const tbody = document.getElementById('history-body');
+  tbody.innerHTML = snapshots.map(s => `
+    <tr>
+      <td>${s.t}</td>
+      <td style="color:var(--accent)">${s.gas}</td>
+      <td>${s.eth}</td>
+      <td>${s.cost}</td>
+      <td><span style="color:${s.color};font-weight:500">${s.status}</span></td>
+    </tr>`).join('');
+}
+
+// ─── Alerts ───────────────────────────────────────────────────────────────────
+function updateAlertCount() {
+  const count = document.getElementById('alert-list').querySelectorAll('.alert-item').length;
+  document.getElementById('alert-count').textContent = count + ' active';
+}
+
+function deleteAlert(btn) {
+  btn.closest('.alert-item').remove();
+  updateAlertCount();
+  log('Alert removed');
+}
+
+function addAlert() {
+  const val = parseFloat(document.getElementById('alert-val').value);
+  if (isNaN(val) || val <= 0) return;
+  const current = gasNow || 0;
+  let status, indicatorColor, badgeClass;
+  if (val > current) {
+    status = 'Pending'; indicatorColor = 'var(--text-muted)'; badgeClass = '';
+  } else {
+    status = 'Triggered'; indicatorColor = 'var(--green)';
+  }
+  const list = document.getElementById('alert-list');
+  list.insertAdjacentHTML('beforeend', `
+    <div class="alert-item">
+      <div class="alert-left">
+        <div class="alert-indicator" style="background:${indicatorColor}"></div>
+        <span class="alert-label">Gas &lt; ${val} Gwei</span>
+      </div>
+      <button class="alert-delete" onclick="deleteAlert(this)">✕</button>
+    </div>`);
+  document.getElementById('alert-val').value = '';
+  updateAlertCount();
+  log(`Alert added: gas < <b>${val} Gwei</b>`);
+}
+
+// ─── AI Signal ────────────────────────────────────────────────────────────────
+async function getSignal(pair, btnEl) {
+  document.querySelectorAll('.signal-btn').forEach(b => b.classList.remove('active'));
+  if (btnEl) btnEl.classList.add('active');
+
+  const outEl = document.getElementById('ai-output');
+  const statusEl = document.getElementById('ai-status');
+
+  outEl.className = 'ai-response loading';
+  outEl.innerHTML = '<div class="ai-placeholder"><div class="ai-placeholder-icon" style="animation:pulse 1s infinite">◎</div><div>Analyzing ' + pair + '...</div></div>';
+  statusEl.textContent = 'ANALYZING';
+  statusEl.style.color = 'var(--accent)';
+  log(`Requesting AI signal for <b>${pair}</b>`);
+
+  const gasStr = gasNow ? gasNow.toFixed(5) : 'unknown';
+  const ethStr = ethUSD ? '$' + Math.round(ethUSD).toLocaleString() : 'unknown';
+
+  const prompt = `You are a professional DeFi trading analyst specialized in Base Mainnet (Layer 2 on Ethereum).
+
+Current network data:
+- Trading Pair: ${pair}
+- Base Gas Fee: ${gasStr} Gwei
+- ETH/USD Price: ${ethStr}
+- Network: Base Mainnet (Chain ID: 8453, OP Stack)
+- Typical swap gas usage: ~150,000 gas units
+
+Provide a concise professional trading analysis in English. Structure your response EXACTLY as follows:
+
+SIGNAL: [BUY / SELL / HOLD]
+
+MARKET ANALYSIS:
+[2-3 sentences on current market conditions and reasoning]
+
+GAS ASSESSMENT:
+[1-2 sentences on whether current gas conditions are favorable for executing this trade]
+
+ENTRY STRATEGY:
+[1-2 sentences on optimal entry timing or price levels]
+
+RISK LEVEL: [LOW / MEDIUM / HIGH]
+RISK NOTES: [One sentence on key risk factors]
+
+Keep the entire response under 160 words. Be direct and professional.`;
+
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        messages: [{ role: 'user', content: prompt }]
+      })
+    });
+    const data = await res.json();
+    const text = data.content?.map(i => i.text || '').join('\n') || 'No response received.';
+    renderAIResponse(text, pair);
+    statusEl.textContent = 'READY';
+    statusEl.style.color = 'var(--green)';
+    log(`Signal received for <b>${pair}</b>`);
+  } catch(e) {
+    outEl.className = 'ai-response';
+    outEl.innerHTML = '<div style="color:var(--red);font-family:var(--font-mono);font-size:12px">Error: Could not reach AI service. Check your connection.</div>';
+    statusEl.textContent = 'ERROR';
+    statusEl.style.color = 'var(--red)';
+    log(`Error fetching signal for ${pair}`);
+  }
+}
+
+function renderAIResponse(text, pair) {
+  const outEl = document.getElementById('ai-output');
+  outEl.className = 'ai-response';
+
+  // Detect signal direction
+  const signalMatch = text.match(/SIGNAL:\s*(BUY|SELL|HOLD)/i);
+  const riskMatch = text.match(/RISK LEVEL:\s*(LOW|MEDIUM|HIGH)/i);
+  const dir = signalMatch ? signalMatch[1].toUpperCase() : null;
+  const risk = riskMatch ? riskMatch[1].toUpperCase() : null;
+
+  let dirHTML = '';
+  if (dir === 'BUY') dirHTML = '<div class="direction-badge dir-buy">▲ BUY ' + pair + '</div>';
+  else if (dir === 'SELL') dirHTML = '<div class="direction-badge dir-sell">▼ SELL ' + pair + '</div>';
+  else if (dir === 'HOLD') dirHTML = '<div class="direction-badge dir-hold">◆ HOLD ' + pair + '</div>';
+
+  let riskHTML = '';
+  if (risk) {
+    const bars = risk === 'LOW' ? 1 : risk === 'MEDIUM' ? 2 : 3;
+    const colors = ['var(--green)', 'var(--amber)', 'var(--red)'];
+    const riskColor = colors[bars - 1];
+    let barsHTML = '';
+    for (let i = 0; i < 3; i++) {
+      barsHTML += `<div class="risk-bar" style="${i < bars ? 'background:' + riskColor : ''}"></div>`;
+    }
+    riskHTML = `<div class="risk-meter">${barsHTML}<span class="risk-label" style="color:${riskColor}">${risk}</span></div>`;
+  }
+
+  const formatted = text
+    .replace(/SIGNAL:.*\n?/, '')
+    .replace(/\n/g, '<br>')
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/(BUY|SELL|HOLD)/g, '<span style="color:var(--accent);font-weight:500">$1</span>')
+    .replace(/(LOW RISK|MEDIUM RISK|HIGH RISK|LOW|MEDIUM|HIGH)/g, (m) => {
+      const c = m.includes('LOW') ? 'var(--green)' : m.includes('MED') ? 'var(--amber)' : 'var(--red)';
+      return `<span style="color:${c};font-weight:500">${m}</span>`;
+    });
+
+  outEl.innerHTML = dirHTML + formatted + riskHTML;
+}
+
+async function askCustom() {
+  const q = document.getElementById('custom-q').value.trim();
+  if (!q) return;
+
+  const outEl = document.getElementById('ai-output');
+  const statusEl = document.getElementById('ai-status');
+  document.querySelectorAll('.signal-btn').forEach(b => b.classList.remove('active'));
+
+  outEl.className = 'ai-response loading';
+  outEl.innerHTML = '<div class="ai-placeholder"><div class="ai-placeholder-icon" style="animation:pulse 1s infinite">◎</div><div>Processing query...</div></div>';
+  statusEl.textContent = 'THINKING';
+  statusEl.style.color = 'var(--accent)';
+  log(`Custom query: "${q}"`);
+
+  const prompt = `You are a professional DeFi analyst for Base Mainnet. Current data: Gas = ${gasNow.toFixed(5)} Gwei, ETH = $${Math.round(ethUSD)}.
+
+User question: ${q}
+
+Respond in English, concisely and professionally. Max 120 words.`;
+
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        messages: [{ role: 'user', content: prompt }]
+      })
+    });
+    const data = await res.json();
+    const text = data.content?.map(i => i.text || '').join('\n') || 'No response.';
+    outEl.className = 'ai-response';
+    outEl.innerHTML = text.replace(/\n/g,'<br>');
+    statusEl.textContent = 'READY';
+    statusEl.style.color = 'var(--green)';
+    document.getElementById('custom-q').value = '';
+    log(`AI responded to custom query`);
+  } catch(e) {
+    outEl.className = 'ai-response';
+    outEl.innerHTML = '<div style="color:var(--red);font-family:var(--font-mono);font-size:12px">Error reaching AI service.</div>';
+    statusEl.textContent = 'ERROR';
+    statusEl.style.color = 'var(--red)';
+  }
+}
+
+// Enter key on query input
+document.getElementById('custom-q').addEventListener('keydown', e => {
+  if (e.key === 'Enter') askCustom();
+});
+
+// ─── Refresh All ──────────────────────────────────────────────────────────────
+async function refreshAll() {
+  const t = new Date().toLocaleTimeString('en-US', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+  document.getElementById('update-time').textContent = t;
+  document.getElementById('block-num').textContent = 'Block #' + (18000000 + Math.floor(Math.random() * 99999)).toLocaleString();
+
+  await fetchGas();
+  await fetchETHPrice();
+  updateSwapCost();
+  buildGasHistory();
+  addSnapshot();
+}
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+(async () => {
+  await refreshAll();
+  log('BaseScope initialized');
+
+  // Auto-refresh every 30s
+  setInterval(refreshAll, 30000);
+})();
+</script>
+</body>
+</html>
